@@ -1,0 +1,240 @@
+{
+  "name": "People Ops — Intake & Exception Router",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "people-ops-intake",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-webhook-intake",
+      "name": "Intake Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300],
+      "webhookId": "people-ops-intake"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/api/chat",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"employee_id\": $json.body.employee_id || \"EMP-001\", \"question\": $json.body.question } }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "node-call-agent",
+      "name": "Call People Ops Agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "Answered",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "cond-answered",
+                    "leftValue": "={{ $json.outcome }}",
+                    "rightValue": "answered",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "Blocked",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "cond-blocked",
+                    "leftValue": "={{ $json.outcome }}",
+                    "rightValue": "blocked_cross_employee",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "node-route-outcome",
+      "name": "Route by Outcome",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [740, 300]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "a1", "name": "route", "value": "auto_reply", "type": "string" },
+            { "id": "a2", "name": "outcome", "value": "={{ $json.outcome }}", "type": "string" },
+            { "id": "a3", "name": "answer", "value": "={{ $json.answer }}", "type": "string" },
+            { "id": "a4", "name": "citations", "value": "={{ $json.citations }}", "type": "array" },
+            { "id": "a5", "name": "latency_ms", "value": "={{ $json.latency_ms }}", "type": "number" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-format-answered",
+      "name": "Prepare Auto-Reply",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1020, 140]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "node-respond-answered",
+      "name": "Respond: Auto-Reply",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1280, 140]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "b1", "name": "route", "value": "security_audit", "type": "string" },
+            { "id": "b2", "name": "outcome", "value": "={{ $json.outcome }}", "type": "string" },
+            { "id": "b3", "name": "employee_id", "value": "={{ $('Intake Webhook').item.json.body.employee_id || 'EMP-001' }}", "type": "string" },
+            { "id": "b4", "name": "reason", "value": "={{ $json.reason }}", "type": "string" },
+            { "id": "b5", "name": "answer", "value": "={{ $json.answer }}", "type": "string" },
+            { "id": "b6", "name": "logged_at", "value": "={{ $now.toISO() }}", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-format-blocked",
+      "name": "Prepare Security Audit Log",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1020, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 403
+        }
+      },
+      "id": "node-respond-blocked",
+      "name": "Respond: Blocked",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1280, 300]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "e1", "name": "route", "value": "hr_escalation_queue", "type": "string" },
+            { "id": "e2", "name": "outcome", "value": "={{ $json.outcome }}", "type": "string" },
+            { "id": "e3", "name": "ticket_id", "value": "={{ $json.ticket_id }}", "type": "string" },
+            { "id": "e4", "name": "reason", "value": "={{ $json.reason }}", "type": "string" },
+            { "id": "e5", "name": "employee_id", "value": "={{ $('Intake Webhook').item.json.body.employee_id || 'EMP-001' }}", "type": "string" },
+            { "id": "e6", "name": "answer", "value": "={{ $json.answer }}", "type": "string" },
+            { "id": "e7", "name": "queued_at", "value": "={{ $now.toISO() }}", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-format-escalated",
+      "name": "Prepare HR Escalation Alert",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1020, 460]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "node-respond-escalated",
+      "name": "Respond: Escalated",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1280, 460]
+    }
+  ],
+  "connections": {
+    "Intake Webhook": {
+      "main": [
+        [{ "node": "Call People Ops Agent", "type": "main", "index": 0 }]
+      ]
+    },
+    "Call People Ops Agent": {
+      "main": [
+        [{ "node": "Route by Outcome", "type": "main", "index": 0 }]
+      ]
+    },
+    "Route by Outcome": {
+      "main": [
+        [{ "node": "Prepare Auto-Reply", "type": "main", "index": 0 }],
+        [{ "node": "Prepare Security Audit Log", "type": "main", "index": 0 }],
+        [{ "node": "Prepare HR Escalation Alert", "type": "main", "index": 0 }]
+      ]
+    },
+    "Prepare Auto-Reply": {
+      "main": [
+        [{ "node": "Respond: Auto-Reply", "type": "main", "index": 0 }]
+      ]
+    },
+    "Prepare Security Audit Log": {
+      "main": [
+        [{ "node": "Respond: Blocked", "type": "main", "index": 0 }]
+      ]
+    },
+    "Prepare HR Escalation Alert": {
+      "main": [
+        [{ "node": "Respond: Escalated", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "people-ops-intake-router-v1"
+}

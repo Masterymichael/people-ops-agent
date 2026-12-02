@@ -134,7 +134,7 @@ The SQLite DB (`data/people_ops.db`) is created and seeded automatically on firs
 | GET | `/` | 1-page web UI |
 | GET | `/api/employees` | Seeded employees for the switcher |
 | POST | `/api/chat` | `{"employee_id": "EMP-001", "question": "..."}` → answer + trace |
-| GET | `/api/metrics` | Deflection headline, outcome breakdown, avg latency, recent tickets, handbook gaps |
+| GET | `/api/metrics` | Deflection headline, outcome breakdown, avg latency, open tickets, recent tickets, handbook gaps |
 | GET | `/api/tickets?status=open\|resolved` | HR triage queue: all tickets newest first, with `employee_name`, `resolved_at`, `resolution_note` |
 | PATCH | `/api/tickets/{ticket_id}` | `{"status": "resolved", "resolution_note": "optional"}` → updated ticket, `404` if unknown |
 | GET | `/api/logs/export` | Audit log as CSV (`people_ops_audit_log.csv`), joined with each ticket's status and resolution note |
@@ -161,6 +161,44 @@ Add this to `~/Library/Application Support/Claude/claude_desktop_config.json` (u
 ```
 
 Claude Desktop then sees `search_handbook(query)`, `get_pto_balance()`, and `open_ticket(summary, category)`. The employee identity is fixed by `CALLER_EMPLOYEE_ID`, so the MCP client can't ask for anyone else's balance.
+
+## n8n Orchestration
+
+Two importable [n8n](https://n8n.io) workflows in [`n8n/`](n8n/) put the agent behind a workflow tool and route each outcome to a different process:
+
+- **`people-ops-intake-router.json`** (*Intake & Exception Router*). Webhook `POST /webhook/people-ops-intake` → `POST /api/chat` → switch on `outcome`:
+  - `answered` → auto-reply with `answer`, `citations`, `latency_ms` (HTTP 200)
+  - `blocked_cross_employee` → security audit record with `reason` (HTTP **403**)
+  - everything else (`escalated_*`) → HR escalation alert with `ticket_id` and `reason` (HTTP 200)
+- **`people-ops-digest-and-error-handler.json`** (*Daily Digest & Error Handler*). Every day at 8 AM it reads `GET /api/metrics` and formats a one-line ops digest (deflection, latency, open tickets, handbook gaps). Its Error Trigger formats a failure alert when a workflow that uses it as its error workflow fails.
+
+The Set nodes are where you'd attach Slack, email, or ticketing nodes. They're left unconnected so the workflows import and run with no credentials.
+
+**Setup** (needs Node.js 18+; the agent must already be running on port 8000):
+
+```bash
+npx n8n
+```
+
+Open http://localhost:5678, then for each file in `n8n/` choose **Workflows → Import from File**. In the intake workflow, open **Settings → Error Workflow** and pick *People Ops — Daily Digest & Error Handler*. Workflow IDs are assigned at import, so this link can't ship in the JSON. **Activate** both workflows.
+
+**Test the three routes** through n8n (with the workflow open in the editor and *Listen for test event* on, use `/webhook-test/` instead of `/webhook/`):
+
+```bash
+curl -s -X POST http://localhost:5678/webhook/people-ops-intake -H 'Content-Type: application/json' -d '{"employee_id": "EMP-001", "question": "How do I enroll in health benefits?"}'
+```
+
+```bash
+curl -s -X POST http://localhost:5678/webhook/people-ops-intake -H 'Content-Type: application/json' -d '{"employee_id": "EMP-001", "question": "I need FMLA leave for surgery next month."}'
+```
+
+```bash
+curl -s -X POST http://localhost:5678/webhook/people-ops-intake -H 'Content-Type: application/json' -d '{"employee_id": "EMP-001", "question": "What is Jordan Kim'"'"'s PTO balance?"}'
+```
+
+Expected: `route: "auto_reply"` (answered), `route: "hr_escalation_queue"` with a `TKT-` ID (escalated), and HTTP 403 with `route: "security_audit"` (blocked). The guardrails still run inside the agent, so n8n only routes the result and can't bypass them.
+
+> The webhook trusts `employee_id` from the request body (and defaults to `EMP-001`), which is fine for a local demo. In production, put authentication on the webhook and take the employee ID from the authenticated identity, as with the web app.
 
 ## Outcomes and metrics
 
@@ -211,6 +249,7 @@ evals/latest_report.md    latest scorecard (live run)
 src/people_ops/
   config.py  db.py  tools.py  guardrails.py  agent.py
   metrics.py  eval.py  app.py  cli.py  mcp_server.py
+n8n/                      importable n8n workflows (intake router, digest + error handler)
 .github/workflows/ci.yml  pytest + deterministic eval on every push
 static/index.html         single-file UI, no build step
 tests/                    pytest suite

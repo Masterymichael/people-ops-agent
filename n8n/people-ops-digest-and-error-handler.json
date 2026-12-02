@@ -1,0 +1,108 @@
+{
+  "name": "People Ops — Daily Digest & Error Handler",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "node-daily-schedule",
+      "name": "Daily 8 AM Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 220]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8000/api/metrics",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "node-fetch-metrics",
+      "name": "Fetch Deflection Metrics",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [500, 220],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "m1", "name": "headline", "value": "={{ $json.headline }}", "type": "string" },
+            { "id": "m2", "name": "deflection_rate_pct", "value": "={{ $json.deflection_rate_pct }}", "type": "number" },
+            { "id": "m3", "name": "total_queries", "value": "={{ $json.total_queries }}", "type": "number" },
+            { "id": "m4", "name": "avg_latency_ms", "value": "={{ $json.avg_latency_ms }}", "type": "number" },
+            { "id": "m5", "name": "open_tickets", "value": "={{ $json.open_tickets }}", "type": "number" },
+            { "id": "m6", "name": "summary_line", "value": "={{ $json.headline + ' (' + $json.deflection_rate_pct + '% deflection, ' + $json.avg_latency_ms + 'ms avg, ' + $json.open_tickets + ' open tickets, ' + $json.handbook_gaps + ' handbook gaps)' }}", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-format-digest",
+      "name": "Format Daily Ops Digest",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [760, 220]
+    },
+    {
+      "parameters": {},
+      "id": "node-error-trigger",
+      "name": "Workflow Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [240, 440]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "err1", "name": "failed_workflow", "value": "={{ $json.workflow.name }}", "type": "string" },
+            { "id": "err2", "name": "failed_node", "value": "={{ $json.execution.lastNodeExecuted }}", "type": "string" },
+            { "id": "err3", "name": "error_message", "value": "={{ $json.execution.error.message }}", "type": "string" },
+            { "id": "err4", "name": "execution_id", "value": "={{ $json.execution.id }}", "type": "string" },
+            { "id": "err5", "name": "failed_at", "value": "={{ $now.toISO() }}", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-format-error",
+      "name": "Format Failure Alert",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [500, 440]
+    }
+  ],
+  "connections": {
+    "Daily 8 AM Schedule": {
+      "main": [
+        [{ "node": "Fetch Deflection Metrics", "type": "main", "index": 0 }]
+      ]
+    },
+    "Fetch Deflection Metrics": {
+      "main": [
+        [{ "node": "Format Daily Ops Digest", "type": "main", "index": 0 }]
+      ]
+    },
+    "Workflow Error Trigger": {
+      "main": [
+        [{ "node": "Format Failure Alert", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "people-ops-digest-errors-v1"
+}

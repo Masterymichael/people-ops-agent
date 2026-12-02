@@ -36,6 +36,9 @@ def test_deflection_math_and_breakdown(db_path):
         "escalated_model": 1, "blocked_cross_employee": 1,
     }
     assert [t["ticket_id"] for t in m["recent_tickets"]] == ["TKT-0002", "TKT-0001"]
+    assert m["open_tickets"] == 2
+    db.resolve_ticket("TKT-0001", db_path=db_path)
+    assert metrics.get_metrics(db_path)["open_tickets"] == 1
 
 
 def test_reset_keeps_employees(db_path):

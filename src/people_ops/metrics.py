@@ -18,6 +18,9 @@ def get_metrics(db_path: Path | None = None) -> dict:
         tickets = conn.execute(
             "SELECT * FROM tickets ORDER BY ticket_id DESC LIMIT 10"
         ).fetchall()
+        open_tickets = conn.execute(
+            "SELECT COUNT(*) FROM tickets WHERE status = 'open'"
+        ).fetchone()[0]
         # Ungrounded escalations = questions the handbook should answer but doesn't.
         # Repeats of the same question count once (normalized case/trailing punctuation).
         gaps_total, gaps_open = conn.execute(
@@ -38,6 +41,7 @@ def get_metrics(db_path: Path | None = None) -> dict:
         "avg_latency_ms": int(round(avg_latency)) if avg_latency is not None else 0,
         "by_outcome": by_outcome,
         "recent_tickets": [dict(t) for t in tickets],
+        "open_tickets": open_tickets,
         "handbook_gaps": gaps_total,
         "handbook_gaps_open": gaps_open,
     }
