@@ -172,15 +172,21 @@ Two importable [n8n](https://n8n.io) workflows in [`n8n/`](n8n/) put the agent b
   - everything else (`escalated_*`) → HR escalation alert with `ticket_id` and `reason` (HTTP 200)
 - **`people-ops-digest-and-error-handler.json`** (*Daily Digest & Error Handler*). Every day at 8 AM it reads `GET /api/metrics` and formats a one-line ops digest (deflection, latency, open tickets, handbook gaps). Its Error Trigger formats a failure alert when a workflow that uses it as its error workflow fails.
 
+![Intake & Exception Router on the n8n canvas](docs/n8n-intake-router.jpg)
+
 The Set nodes are where you'd attach Slack, email, or ticketing nodes. They're left unconnected so the workflows import and run with no credentials.
 
-**Setup** (needs Node.js 18+; the agent must already be running on port 8000):
+**Verified end to end** on n8n 2.50.5 (2026-12-01): all three `curl` routes below returned the expected `route` and HTTP status. A request for an unknown employee (`EMP-999` → API 404) failed the intake workflow and triggered the linked error handler, which recorded the failed node and the 404. A manual digest run produced `6 of 15 answered without a human (40% deflection, 1780ms avg, 4 open tickets, 1 handbook gaps)`, matching `/api/metrics` exactly.
+
+**Setup** (the agent must already be running on port 8000):
 
 ```bash
 npx n8n
 ```
 
-Open http://localhost:5678, then for each file in `n8n/` choose **Workflows → Import from File**. In the intake workflow, open **Settings → Error Workflow** and pick *People Ops — Daily Digest & Error Handler*. Workflow IDs are assigned at import, so this link can't ship in the JSON. **Activate** both workflows.
+On first launch, create the local owner account at http://localhost:5678 (any email; it stays on your machine). n8n's npm package is deprecated since v3 and only gets security fixes, and n8n recommends its Docker image for anything beyond local use. `npx n8n` installs 2.x, which is the version tested here.
+
+Then, for each file in `n8n/` choose **Workflows → Import from File**. In the intake workflow, open **Settings → Error Workflow** and pick *People Ops — Daily Digest & Error Handler*. Workflow IDs are assigned at import, so this link can't ship in the JSON. **Activate** both workflows.
 
 **Test the three routes** through n8n (with the workflow open in the editor and *Listen for test event* on, use `/webhook-test/` instead of `/webhook/`):
 
