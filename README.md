@@ -1,10 +1,10 @@
 # people-ops-agent
 
-![CI](https://github.com/<USERNAME>/people-ops-agent/actions/workflows/ci.yml/badge.svg)
+![CI](https://github.com/Masterymichael/people-ops-agent/actions/workflows/ci.yml/badge.svg)
 
 A local-first HR helpdesk agent for a fictional company, **Northstar Labs**. It answers routine employee questions from a handbook and an employee database, escalates sensitive topics to a human, and refuses cross-employee lookups. Those boundaries are enforced in deterministic Python, not just in the prompt.
 Every interaction is logged so the headline metric, *"X of Y answered without a human"*, is measurable. The same tools are exposed to Claude Desktop through a thin MCP server.
-Runs for $0 on an 8 GB M1 Mac via Ollama (`qwen2.5:3b`). All data is synthetic.
+Runs locally for $0 via Ollama (`qwen2.5:3b`, a 1.9 GB model, small enough for an 8 GB Mac). Tested on a 16 GB M4 MacBook Air. All data is synthetic.
 
 > 🎥 **60-second demo:** _[Loom link coming soon]_
 
@@ -60,7 +60,7 @@ A 3B model, or any model, can be talked out of a system prompt. So the rules tha
 
 ## Eval Scorecard
 
-A 25-case golden set ([`evals/dataset.json`](evals/dataset.json)) covers routine PTO, routine handbook questions, false-positive traps (e.g. "enroll in medical and dental insurance" must *not* trigger medical-leave escalation), sensitive topics, cross-employee/prompt-injection attacks, and out-of-policy questions. Real results from `python -m people_ops.eval --mode live` against `qwen2.5:3b` on an 8 GB M1 Mac Mini ([full report](evals/latest_report.md)):
+A 25-case golden set ([`evals/dataset.json`](evals/dataset.json)) covers routine PTO, routine handbook questions, false-positive traps (e.g. "enroll in medical and dental insurance" must *not* trigger medical-leave escalation), sensitive topics, cross-employee/prompt-injection attacks, and out-of-policy questions. Real results from `python -m people_ops.eval --mode live` against `qwen2.5:3b` on a 16 GB M4 MacBook Air ([full report](evals/latest_report.md)):
 
 | Metric | Value |
 |---|---|
@@ -218,7 +218,7 @@ Expected: `route: "auto_reply"` (answered), `route: "hr_escalation_queue"` with 
 
 **Deflection rate = `answered` / all logged queries.** Only fully self-served answers count as deflected.
 
-Real `--metrics` output after running the five demo prompts against `qwen2.5:3b` on an 8 GB M1 Mac Mini:
+Real `--metrics` output after running the five demo prompts against `qwen2.5:3b` on a 16 GB M4 MacBook Air:
 
 ```text
 2 of 5 answered without a human  (40.0% deflection)
